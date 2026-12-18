@@ -41,7 +41,7 @@ const usarUsuario = (t, usuario) => {
 
 test('si al usuario le cambiaron el rol, el token renovado trae el rol nuevo', async (t) => {
   // El token se emitió cuando era admin; en la base ahora es operador
-  const viejo = generateToken({ id: 5, email: 'operador@printflow.local', rol: 'admin', loginAt: '2026-11-20T10:00:00.000Z' });
+  const viejo = generateToken({ id: 5, email: 'operador@printflow.local', rol: 'admin', loginAt: INICIO_RECIENTE });
   const consultas = usarUsuario(t, USUARIO);
 
   const r = await ejecutar(viejo);
@@ -49,7 +49,7 @@ test('si al usuario le cambiaron el rol, el token renovado trae el rol nuevo', a
   const nuevo = verifyToken(r.cabeceras['X-Nuevo-Token']);
   assert.equal(nuevo.rol, 'operador');
   assert.equal(nuevo.id, 5);
-  assert.equal(nuevo.loginAt, '2026-11-20T10:00:00.000Z', 'la sesión conserva la hora de inicio');
+  assert.equal(nuevo.loginAt, INICIO_RECIENTE, 'la sesión conserva la hora de inicio');
 
   // El nombre del rol sale de la misma consulta del usuario
   assert.equal(consultas.length, 1);
@@ -141,3 +141,6 @@ test('validate-token aplica la misma regla que protect', async (t) => {
   assert.equal(vigente.status, 200);
   assert.equal(vigente.cuerpo.usuario.id, 5);
 });
+
+// Inicio de sesión reciente: una sesión de más de SESION_MAXIMA_HORAS (12) ya no vale
+const INICIO_RECIENTE = new Date(Date.now() - 60 * 1000).toISOString();

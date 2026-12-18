@@ -5,9 +5,10 @@ require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 const { verifyToken, sesionVigente, SESION_TERMINADA } = require('./utils/jwt.util');
 const pool = require('./config/db');
 const { avisarSiEsLoteNuevo } = require('./services/avisos.service');
+const { escucharCanal } = require('./services/escuchaPg');
 
 let io;
-let pgClient;
+let escucha;
 
 // Mismas reglas que src/config/db.js y src/app.js
 const useSsl = String(process.env.DB_SSL || 'false').toLowerCase() === 'true';
@@ -45,29 +46,21 @@ module.exports = {
             }
         });
 
-        pgClient = new Client({
-            host: process.env.DB_HOST,
-            user: process.env.DB_USER,
-            password: process.env.DB_PASSWORD,
-            database: process.env.DB_NAME,
-            port: process.env.DB_PORT,
-            ssl: useSsl ? { rejectUnauthorized: false } : false
-        });
-
-        pgClient.connect(err => {
-            if (err) {
-                console.error('❌ Error conectando cliente PG para notificaciones:', err);
-            } else {
-                console.log('✅ Cliente PG conectado para escuchar notificaciones');
-                pgClient.query('LISTEN nueva_notificacion')
-                    .catch((error) => console.error('❌ No se pudo escuchar nueva_notificacion:', error));
-            }
-        });
-
-        pgClient.on('notification', (msg) => {
-            if (msg.channel === 'nueva_notificacion') {
+        // LISTEN con reconexión (src/services/escuchaPg.js): si PostgreSQL se reinicia, los avisos
+        // en tiempo real y los correos de lote nuevo vuelven solos, sin reiniciar la API.
+        escucha = escucharCanal({
+            canal: 'nueva_notificacion',
+            crearCliente: () => new Client({
+                host: process.env.DB_HOST,
+                user: process.env.DB_USER,
+                password: process.env.DB_PASSWORD,
+                database: process.env.DB_NAME,
+                port: process.env.DB_PORT,
+                ssl: useSsl ? { rejectUnauthorized: false } : false
+            }),
+            alNotificar: (texto) => {
                 try {
-                    const payload = JSON.parse(msg.payload);
+                    const payload = JSON.parse(texto);
                     io.emit('nueva_notificacion', payload);
                     // S3-03: si es un lote nuevo, aviso por correo a operadores y admins (sin bloquear)
                     // (avisarSiEsLoteNuevo nunca rechaza: registra sus errores y devuelve { enviado: false })
@@ -78,12 +71,13 @@ module.exports = {
             }
         });
 
-        pgClient.on('error', err => {
-            console.error('❌ Error en cliente PG de notificaciones:', err);
-        });
-
         console.log('Socket.IO Initialized');
         return io;
+    },
+    // Apagado ordenado (server.js): deja de escuchar y cierra los sockets
+    cerrar: async () => {
+        if (escucha) await escucha.detener();
+        if (io) await new Promise((resolve) => io.close(() => resolve()));
     },
     getIO: () => {
         if (!io) {
