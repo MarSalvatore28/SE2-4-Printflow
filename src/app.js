@@ -34,8 +34,14 @@ app.use(cors({
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// persistAuthorization: el token pegado en «Authorize» se mantiene al recargar la página
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocs, { swaggerOptions: { persistAuthorization: true } }));
+// Swagger: siempre en desarrollo; en producción solo con SWAGGER_PUBLICO=true. Publicado, le da a
+// cualquiera el mapa completo de la API (rutas, roles y ejemplos) sin iniciar sesión.
+const produccion = String(process.env.NODE_ENV || '').trim().toLowerCase() === 'production';
+const swaggerPublico = !produccion || String(process.env.SWAGGER_PUBLICO || '').trim().toLowerCase() === 'true';
+if (swaggerPublico) {
+  // persistAuthorization: el token pegado en «Authorize» se mantiene al recargar la página
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocs, { swaggerOptions: { persistAuthorization: true } }));
+}
 
 app.use((req, _res, next) => {
   req.pool = pool;

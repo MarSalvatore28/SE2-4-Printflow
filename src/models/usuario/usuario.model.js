@@ -52,10 +52,20 @@ const getRolCompleto = async (usuarioId) => {
   return result.rows[0];
 };
 
+// Hash de una clave al azar, con las mismas rondas que las cuentas reales (10, usuarios.controller.js).
+// Cuando el correo no existe se compara contra él: así el login tarda lo mismo con o sin cuenta y el
+// tiempo de respuesta no dice qué correos están registrados.
+let hashFicticio;
+const compararContraFicticio = async (password) => {
+  hashFicticio ??= await bcrypt.hash(require('node:crypto').randomBytes(16).toString('hex'), 10);
+  await bcrypt.compare(String(password ?? ''), hashFicticio);
+};
+
 const validateLogin = async (email, password) => {
   const user = await findByEmail(email);
   
   if (!user) {
+    await compararContraFicticio(password);
     return null;
   }
 
