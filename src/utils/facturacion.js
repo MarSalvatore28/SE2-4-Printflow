@@ -15,22 +15,24 @@
 // El modo de color único se reconoce sin distinguir mayúsculas (la web lo guardaba con la «C» mayúscula)
 const { esTodoColor } = require('./contratos.validacion');
 
-const aNumero = (valor) => Number(valor) || 0;
-const redondear = (valor) => Math.round(valor * 100) / 100;
-const dinero = (valor) => redondear(valor).toFixed(2);
+const { aCentavos, importeEnCentavos, textoDeCentavos } = require('./dinero');
 
-// Un tipo de página (B/N o color): cuota fija por las incluidas + excedente por lo que pasa de ellas
+const aNumero = (valor) => Number(valor) || 0;
+
+// Un tipo de página (B/N o color): cuota fija por las incluidas + excedente por lo que pasa de ellas.
+// Se calcula en centavos enteros (src/utils/dinero.js): con Math.round(x * 100) / 100 sobre floats,
+// 15 × 0,015 daba 0,22 en vez de 0,23.
 const tramo = (consumo, incluidas, costo, costoExcedente) => {
   const excedente = Math.max(0, consumo - incluidas);
-  const cuotaFija = incluidas * costo;
-  const montoExcedente = excedente * costoExcedente;
+  const cuotaFija = importeEnCentavos(incluidas, costo);
+  const montoExcedente = importeEnCentavos(excedente, costoExcedente);
   return {
     consumo,
     incluidas,
     excedente,
-    cuota_fija: dinero(cuotaFija),
-    monto_excedente: dinero(montoExcedente),
-    subtotal: redondear(cuotaFija) + redondear(montoExcedente),
+    cuota_fija: textoDeCentavos(cuotaFija),
+    monto_excedente: textoDeCentavos(montoExcedente),
+    subtotal: cuotaFija + montoExcedente, // en centavos
   };
 };
 
@@ -58,15 +60,15 @@ function calcularFacturacion(contrato, consumos, renta = 0, filtrado = false) {
     : tramo(consumoColor, incluidasColor, costoColor, costoExcColor);
 
   // 3. Calcular totales: cuotas fijas + excedentes + renta
-  const rentaContrato = redondear(aNumero(renta));
+  const rentaContrato = aCentavos(renta);
   const total = bn.subtotal + color.subtotal + rentaContrato;
 
   return {
     modo: todoColor ? 'TODO_COLOR' : 'DIFERENCIAR',
     bn: sinSubtotal(bn),
     color: sinSubtotal(color),
-    renta: dinero(rentaContrato),
-    total: dinero(total),
+    renta: textoDeCentavos(rentaContrato),
+    total: textoDeCentavos(total),
     filtrado,
   };
 }

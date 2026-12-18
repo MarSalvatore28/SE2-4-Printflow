@@ -147,6 +147,8 @@ Lo más corto es el bloque del paso 4 de «Para subirlo al servidor»: copia `.e
 | `AZURE_BLOB_SAS_URL` | (opcional, recomendado) URL del contenedor de Azure con SAS, para copiar los respaldos fuera de la VM (sección 5) |
 | `RETENCION_DIAS` | (opcional) días que se guardan los respaldos; vacío = 30 |
 | `LOGIN_MAX_INTENTOS` | (opcional) intentos fallidos de inicio de sesión por IP cada 15 minutos; vacío = 10 |
+| `SESION_MAXIMA_HORAS` | (opcional) tope absoluto de una sesión, en horas desde que se inició; vacío = 12 |
+| `SWAGGER_PUBLICO` | (opcional) `true` publica `/api-docs` en producción; vacío = apagado. Se enciende solo para mostrarlo y se vuelve a apagar |
 
 Lo demás (`DB_HOST`, `PORT`, `CORS_ORIGINS`, `DB_HOST_PORT`, `WEB_PORT`) se deja como está: el compose de producción pone lo que corresponde.
 
@@ -191,7 +193,8 @@ $P run --rm simulador demo.js
 
 **Contraseñas de los usuarios de prueba** (`admin@`, `operador@` y `auditor@printflow.local`):
 
-- **Lo recomendado:** `DEMO_PASSWORD` en el `.env` **antes del primer despliegue**, como en el paso 4 de la lista. La base calcula el hash al crearse y los tres usuarios nacen con esa contraseña, nunca con `Printflow2026*`. `demo.js` también la usa. Para verla: `grep DEMO_PASSWORD .env`.
+- **Obligatorio en producción:** `DEMO_PASSWORD` en el `.env` **antes del primer despliegue**, de 12 caracteres o más y distinta de `Printflow2026*`. Sin ella, la base **no se crea** (`$P logs db` dice «en producción DEMO_PASSWORD es obligatoria…»): se pone en el `.env`, se borra el volumen a medio crear (`$P down -v`, solo si la base nunca llegó a crearse) y se vuelve a levantar. El paso 4 de la lista ya la genera.
+- **Cómo funciona:** `DEMO_PASSWORD` en el `.env` **antes del primer despliegue**, como en el paso 4 de la lista. La base calcula el hash al crearse y los tres usuarios nacen con esa contraseña, nunca con `Printflow2026*`. `demo.js` también la usa. Para verla: `grep DEMO_PASSWORD .env`.
 - **Con la base ya creada**, cambiar `DEMO_PASSWORD` no hace nada (y no se borra la base para eso). Las contraseñas se cambian entrando como admin a **Usuarios** → lápiz de cada uno → **Contraseña** y **Confirmación** → **Actualizar usuario**. Si alguien levantó la base sin `DEMO_PASSWORD`, los usuarios tienen `Printflow2026*`: cámbialas así antes de mostrarlo.
 - Si la contraseña del **operador** ya no es la `DEMO_PASSWORD` del `.env`, el simulador no puede entrar (`HTTP 401: Credenciales incorrectas`). Pásale la actual: `$P run --rm -e DEMO_PASSWORD='la-del-operador' simulador demo.js`.
 

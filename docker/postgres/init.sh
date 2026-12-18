@@ -11,9 +11,21 @@
 # Printflow2026* si está vacía. Llega a psql como la variable «clave»; el hash se calcula en la base.
 set -e
 
-MIGRAR_ORIGEN=init sh /printflow-db/migrar.sh
-
 CLAVE_DEMO=${DEMO_PASSWORD:-Printflow2026*}
+
+# En producción (deploy/docker-compose.prod.yml pone PRODUCCION=true) la base NO se crea con la
+# contraseña de siempre, que está publicada en este repo: los tres usuarios nacerían con
+# admin@printflow.local / Printflow2026*. Va ANTES de las migraciones: si falla, la base queda
+# vacía (sin esquema ni usuarios) y no a medias. Se exige una DEMO_PASSWORD propia de 12 caracteres o más.
+if [ "${PRODUCCION:-false}" = "true" ]; then
+  if [ "$CLAVE_DEMO" = "Printflow2026*" ] || [ ${#CLAVE_DEMO} -lt 12 ]; then
+    echo "PrintFlow: ERROR: en producción DEMO_PASSWORD es obligatoria, distinta de la de prueba y de 12 caracteres o más." >&2
+    echo "PrintFlow: ponla en el .env (docs/despliegue.md, paso 4), borra el volumen a medio crear y vuelve a levantar." >&2
+    exit 1
+  fi
+fi
+
+MIGRAR_ORIGEN=init sh /printflow-db/migrar.sh
 
 for f in /printflow-db/seeds/*.sql; do
   [ -e "$f" ] || continue

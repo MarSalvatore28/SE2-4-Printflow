@@ -22,7 +22,12 @@ const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173')
   .split(',')
   .map((o) => o.trim());
 
-app.use(morgan('dev'));
+// Registro de peticiones: texto con colores en desarrollo; en producción, formato «combined»
+// (una línea por petición, sin colores) y sin las consultas de salud del monitoreo y de Docker.
+const enProduccion = String(process.env.NODE_ENV || '').trim().toLowerCase() === 'production';
+app.use(morgan(enProduccion ? 'combined' : 'dev', {
+  skip: (req, res) => ['/health', '/api/health'].includes(req.path) && res.statusCode < 400,
+}));
 
 app.use(cors({
   origin: allowedOrigins,
@@ -31,11 +36,21 @@ app.use(cors({
   exposedHeaders: ['X-Nuevo-Token'],
 }));
 
+// La ingesta recibe lotes con todas las máquinas de un correo y sus contadores por usuario: con
+// el tope por defecto (100 KB) un lote grande respondía 413. Va antes del parser general, que
+// ya no vuelve a leer un cuerpo leído.
+app.use('/api/ingesta', express.json({ limit: process.env.INGESTA_LIMITE || '5mb' }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// persistAuthorization: el token pegado en «Authorize» se mantiene al recargar la página
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocs, { swaggerOptions: { persistAuthorization: true } }));
+// Swagger: siempre en desarrollo; en producción solo con SWAGGER_PUBLICO=true. Publicado, le da a
+// cualquiera el mapa completo de la API (rutas, roles y ejemplos) sin iniciar sesión.
+const produccion = String(process.env.NODE_ENV || '').trim().toLowerCase() === 'production';
+const swaggerPublico = !produccion || String(process.env.SWAGGER_PUBLICO || '').trim().toLowerCase() === 'true';
+if (swaggerPublico) {
+  // persistAuthorization: el token pegado en «Authorize» se mantiene al recargar la página
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocs, { swaggerOptions: { persistAuthorization: true } }));
+}
 
 app.use((req, _res, next) => {
   req.pool = pool;

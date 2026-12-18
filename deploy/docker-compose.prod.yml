@@ -18,14 +18,25 @@
 services:
   db:
     ports: !reset []
+    environment:
+      # init.sh se niega a crear la base con la contraseña de prueba publicada en el repo
+      PRODUCCION: "true"
+    # Registros con tope (json-file rota a los 10 MB y guarda 5): sin esto, el disco de la VM crece sin límite
+    logging: &registros
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
 
   api:
+    logging: *registros
     environment:
       NODE_ENV: production
       CORS_ORIGINS: https://${DOMINIO:?Falta DOMINIO en el .env}
 
   web:
     ports: !reset []
+    logging: *registros
     expose:
       - "80"
 
@@ -35,6 +46,7 @@ services:
   caddy:
     image: caddy:2.8-alpine
     restart: unless-stopped
+    logging: *registros
     depends_on:
       - web
     environment:
@@ -55,6 +67,7 @@ services:
       context: ./deploy
       dockerfile: respaldo.Dockerfile
     restart: unless-stopped
+    logging: *registros
     depends_on:
       db:
         condition: service_healthy
