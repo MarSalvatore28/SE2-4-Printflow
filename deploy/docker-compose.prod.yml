@@ -18,6 +18,9 @@
 services:
   db:
     ports: !reset []
+    environment:
+      # init.sh se niega a crear la base con la contraseña de prueba publicada en el repo
+      PRODUCCION: "true"
 
   api:
     environment:
