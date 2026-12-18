@@ -147,6 +147,8 @@ Lo más corto es el bloque del paso 4 de «Para subirlo al servidor»: copia `.e
 | `AZURE_BLOB_SAS_URL` | (opcional, recomendado) URL del contenedor de Azure con SAS, para copiar los respaldos fuera de la VM (sección 5) |
 | `RETENCION_DIAS` | (opcional) días que se guardan los respaldos; vacío = 30 |
 | `LOGIN_MAX_INTENTOS` | (opcional) intentos fallidos de inicio de sesión por IP cada 15 minutos; vacío = 10 |
+| `SESION_MAXIMA_HORAS` | (opcional) tope absoluto de una sesión, en horas desde que se inició; vacío = 12 |
+| `SWAGGER_PUBLICO` | (opcional) `true` publica `/api-docs` en producción; vacío = apagado. Se enciende solo para mostrarlo y se vuelve a apagar |
 
 Lo demás (`DB_HOST`, `PORT`, `CORS_ORIGINS`, `DB_HOST_PORT`, `WEB_PORT`) se deja como está: el compose de producción pone lo que corresponde.
 

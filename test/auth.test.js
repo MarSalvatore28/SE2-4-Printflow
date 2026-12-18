@@ -71,7 +71,7 @@ test('protect sin cabecera Authorization responde 401, y con un token falso tamb
 
 test('protect deja pasar un token válido y agrega la cabecera X-Nuevo-Token', async (t) => {
   simularUsuario(t);
-  const token = generateToken({ id: 1, email: USUARIO.email, loginAt: '2026-11-20T10:00:00.000Z' });
+  const token = generateToken({ id: 1, email: USUARIO.email, loginAt: INICIO_RECIENTE });
 
   const r = await ejecutarProtect(`Bearer ${token}`);
   assert.equal(r.siguio, true);
@@ -82,7 +82,7 @@ test('protect deja pasar un token válido y agrega la cabecera X-Nuevo-Token', a
   assert.equal(typeof nuevo, 'string');
   const datos = verifyToken(nuevo);
   assert.equal(datos.id, 1, 'el token renovado es del mismo usuario');
-  assert.equal(datos.loginAt, '2026-11-20T10:00:00.000Z', 'conserva la hora de inicio de la sesión');
+  assert.equal(datos.loginAt, INICIO_RECIENTE, 'conserva la hora de inicio de la sesión');
 });
 
 test('validate-token busca al usuario por el id del token, no por el correo', async (t) => {
@@ -104,3 +104,6 @@ test('validate-token busca al usuario por el id del token, no por el correo', as
   assert.equal(r.cuerpo.usuario.email, 'nuevo@printflow.local');
   assert.ok(consultas.every((c) => !/LOWER\(email\)/.test(c.sql)), 'no busca por correo');
 });
+
+// Inicio de sesión reciente: una sesión de más de SESION_MAXIMA_HORAS (12) ya no vale
+const INICIO_RECIENTE = new Date(Date.now() - 60 * 1000).toISOString();
