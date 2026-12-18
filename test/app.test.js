@@ -51,3 +51,13 @@ test('un JSON mal formado responde 400 en JSON, sin la página de error de Expre
   assert.equal(body.success, false);
   assert.match(body.message, /JSON válido/);
 });
+
+test('la ingesta acepta lotes de más de 100 KB (antes respondía 413); el resto de la API mantiene el tope', async () => {
+  const grande = JSON.stringify({ relleno: 'x'.repeat(300 * 1024) });
+  const ingesta = await fetch(`${base}/api/ingesta/cargar`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer token-equivocado' }, body: grande,
+  });
+  assert.notEqual(ingesta.status, 413);
+  const otra = await fetch(`${base}/api/clientes`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: grande });
+  assert.equal(otra.status, 413);
+});

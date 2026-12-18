@@ -27,9 +27,12 @@ pool.connect()
     console.error('Error al conectar a PostgreSQL:', err.message);
   });
 
+// Una conexión INACTIVA del pool que se cae (PostgreSQL se reinició, la red se cortó) llega aquí.
+// pg ya la saca del pool y la próxima consulta abre otra: basta con registrarlo. Antes se hacía
+// process.exit(-1), y un reinicio de la base tumbaba la API entera (con sus peticiones en curso)
+// hasta que Docker la levantaba de nuevo.
 pool.on('error', (err) => {
-  console.error('Error inesperado en el cliente de PostgreSQL:', err);
-  process.exit(-1);
+  console.error('PostgreSQL cerró una conexión inactiva del pool (se abrirá otra):', err.message);
 });
 
 module.exports = pool;
