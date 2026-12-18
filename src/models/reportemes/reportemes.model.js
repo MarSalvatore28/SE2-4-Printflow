@@ -2,6 +2,7 @@ const pool = require('@config/db');
 const { consumoDelCambio } = require('@utils/maquinasCambio.consumo');
 const { consumoDeCuenta } = require('@utils/consumoPorCuenta');
 const { calcularFacturacion, vigenciaDelContrato } = require('@utils/facturacion');
+const { aDiezmilesimas, centavosDeDiezmilesimas, aCentavos, importeEnCentavos, textoDeCentavos, numeroDeCentavos } = require('@utils/dinero');
 const { sqlFechaEcuador } = require('@utils/fechaCorte');
 const { tarifasDelReporte, preferirTarifas } = require('@utils/tarifasCongeladas');
 
@@ -239,8 +240,11 @@ function detalleDelConsolidado(row, cambios) {
 
   // Cálculo referencial (solo informativo, por máquina), con las tarifas congeladas si las tiene
   const { contrato: tarifasFila } = tarifasDelReporte(row);
-  const dineroReferencial = (consumoFinal.total_bn * Number.parseFloat(tarifasFila.costo_impresion_bn || 0)) +
-                            (consumoFinal.total_color * Number.parseFloat(tarifasFila.costo_impresion_color || 0));
+  // En centavos enteros (src/utils/dinero.js), sin errores de punto flotante
+  const dineroReferencial = textoDeCentavos(
+    importeEnCentavos(consumoFinal.total_bn, tarifasFila.costo_impresion_bn) +
+    importeEnCentavos(consumoFinal.total_color, tarifasFila.costo_impresion_color)
+  );
   const tipoNombre = row.tipo_impresion_nombre || 'BN';
 
   return {
@@ -272,8 +276,8 @@ function detalleDelConsolidado(row, cambios) {
     consumo: consumoFinal,
     financiero: {
       // Consumo × tarifa por página: solo informativo. El importe oficial es resumen.facturacion.
-      monto_total: dineroReferencial.toFixed(2),
-      monto_referencial: dineroReferencial.toFixed(2)
+      monto_total: dineroReferencial,
+      monto_referencial: dineroReferencial
     }
   };
 }
@@ -621,14 +625,15 @@ const getReporteConsolidado = async (clienteId, periodo, areaId = null, maquinaI
       facturacion = completo.resumen.facturacion.map((c) => ({ ...c, filtrado: true }));
     }
 
-    const montoTotalGeneral = facturacion.reduce((acc, c) => acc + Number.parseFloat(c.total), 0);
+    // Suma de los totales de cada contrato, en centavos enteros
+    const centavosTotalGeneral = facturacion.reduce((acc, c) => acc + aCentavos(c.total), 0);
 
     const resumen = {
       total_bn: detalles.reduce((acc, d) => acc + d.consumo.total_bn, 0),
       total_color: detalles.reduce((acc, d) => acc + d.consumo.total_color, 0),
       total_impresiones: detalles.reduce((acc, d) => acc + d.consumo.gran_total, 0),
       facturacion,
-      monto_total_general: montoTotalGeneral.toFixed(2),
+      monto_total_general: textoDeCentavos(centavosTotalGeneral),
       filtrado,
       total_maquinas: detalles.length,
       total_cambios: detalles.filter(d => d.info.tiene_cambio).length,
@@ -637,7 +642,7 @@ const getReporteConsolidado = async (clienteId, periodo, areaId = null, maquinaI
       renta_equipos: rentaEquipos,
       total_renta: totalRenta,
       // La renta ya está dentro del total de cada contrato
-      total_general: Math.round(montoTotalGeneral * 100) / 100
+      total_general: numeroDeCentavos(centavosTotalGeneral)
     };
 
     return { detalles, resumen };
@@ -751,10 +756,14 @@ const getReporteDetallado = async (clienteId, periodo, areaId = null, maquinaId 
       // contadores = consumo del período (lo que suman la pantalla, el Excel y el PDF)
       const consumo = consumoDeCuenta(lectura, anterior, row.contador_acumulativo);
 
-      const montoImpBN = consumo.print_bn * Number.parseFloat(row.costo_imp_bn || 0);
-      const montoImpCol = consumo.print_color * Number.parseFloat(row.costo_imp_col || 0);
-      const montoCopBN = consumo.copia_bn * Number.parseFloat(row.costo_imp_bn || 0);
-      const montoCopCol = consumo.copia_color * Number.parseFloat(row.costo_imp_col || 0);
+      // En diezmilésimas enteras (exactas), redondeadas a centavos una sola vez (src/utils/dinero.js)
+      const tarifaBn = aDiezmilesimas(row.costo_imp_bn);
+      const tarifaCol = aDiezmilesimas(row.costo_imp_col);
+      const montoImpBN = consumo.print_bn * tarifaBn;
+      const montoImpCol = consumo.print_color * tarifaCol;
+      const montoCopBN = consumo.copia_bn * tarifaBn;
+      const montoCopCol = consumo.copia_color * tarifaCol;
+      const aMonto = (diezmilesimas) => numeroDeCentavos(centavosDeDiezmilesimas(diezmilesimas));
 
       const montoTotalImpresiones = montoImpBN + montoImpCol;
       const montoTotalCopias = montoCopBN + montoCopCol;
@@ -788,13 +797,13 @@ const getReporteDetallado = async (clienteId, periodo, areaId = null, maquinaId 
           general: consumo.print_bn + consumo.print_color + consumo.copia_bn + consumo.copia_color
         },
         costos: {
-          monto: Number.parseFloat(montoTotal.toFixed(2)),
-          impresion_bn: Number.parseFloat(montoImpBN.toFixed(2)),
-          impresion_color: Number.parseFloat(montoImpCol.toFixed(2)),
-          copia_bn: Number.parseFloat(montoCopBN.toFixed(2)),
-          copia_color: Number.parseFloat(montoCopCol.toFixed(2)),
-          total_impresiones: Number.parseFloat(montoTotalImpresiones.toFixed(2)),
-          total_copias: Number.parseFloat(montoTotalCopias.toFixed(2)),
+          monto: aMonto(montoTotal),
+          impresion_bn: aMonto(montoImpBN),
+          impresion_color: aMonto(montoImpCol),
+          copia_bn: aMonto(montoCopBN),
+          copia_color: aMonto(montoCopCol),
+          total_impresiones: aMonto(montoTotalImpresiones),
+          total_copias: aMonto(montoTotalCopias),
           costo_unit_imp_bn: Number.parseFloat(row.costo_imp_bn || 0),
           costo_unit_imp_col: Number.parseFloat(row.costo_imp_col || 0),
           costo_unit_cop_bn: Number.parseFloat(row.costo_imp_bn || 0),
