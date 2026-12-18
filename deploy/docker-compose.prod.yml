@@ -18,6 +18,9 @@
 services:
   db:
     ports: !reset []
+    environment:
+      # init.sh se niega a crear la base con la contraseña de prueba publicada en el repo
+      PRODUCCION: "true"
     # Registros con tope (json-file rota a los 10 MB y guarda 5): sin esto, el disco de la VM crece sin límite
     logging: &registros
       driver: json-file
